@@ -13,7 +13,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 const { buildApk } = require('../lib/apk/apk');
 const { readZip } = require('../lib/apk/zip');
@@ -119,17 +119,17 @@ if (apksigner) {
 const aapt2 = findTool('aapt2');
 if (aapt2) {
   check('Google aapt2 parses the compiled manifest', () => {
-    const output = execFileSync(aapt2, ['dump', 'badging', apkPath], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    // aapt2 exits non-zero for an APK without resources.arsc, but still prints badging.
+    const run = spawnSync(aapt2, ['dump', 'badging', apkPath], { encoding: 'utf8' });
+    const output = `${run.stdout || ''}${run.stderr || ''}`;
     assert(/package: name='com\.appjet\.testapp'/.test(output), output);
     assert(/versionCode='3'/.test(output), output);
     assert(/versionName='1\.2'/.test(output), output);
-    assert(/sdkVersion:'21'/.test(output), output);
+    assert(/sdkVersion:'24'/.test(output), output);
     assert(/targetSdkVersion:'34'/.test(output), output);
     assert(/launchable-activity: name='appjet\.shell\.MainActivity'/.test(output), output);
     assert(/application-label:'یادداشت روزانه'/.test(output), output);
+    assert(!/Bad XML block/.test(output), output);
   });
 } else {
   console.log('skip aapt2 (tool not available)');

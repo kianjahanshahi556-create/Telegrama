@@ -7,7 +7,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Vibrator;
-import android.os.VibrationEffect;
 import android.view.KeyEvent;
 import android.view.View;
 import android.webkit.JavascriptInterface;
@@ -60,7 +59,6 @@ public class MainActivity extends Activity {
         s.setBuiltInZoomControls(false);
         s.setUseWideViewPort(false);
         s.setLoadWithOverviewMode(false);
-        s.setMediaPlaybackRequiresUserGesture(false);
         try {
             s.setAllowFileAccessFromFileURLs(true);
             s.setAllowUniversalAccessFromFileURLs(true);
@@ -99,12 +97,7 @@ public class MainActivity extends Activity {
                 if (v == null) {
                     return;
                 }
-                if (Build.VERSION.SDK_INT >= 26) {
-                    v.vibrate(VibrationEffect.createOneShot(ms <= 0 ? 30 : ms,
-                            VibrationEffect.DEFAULT_AMPLITUDE));
-                } else {
-                    v.vibrate(ms <= 0 ? 30 : ms);
-                }
+                v.vibrate(ms <= 0 ? 30 : ms);
             } catch (Throwable ignored) {
             }
         }

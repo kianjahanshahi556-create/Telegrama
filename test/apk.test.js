@@ -128,7 +128,7 @@ if (aapt2) {
     assert(/sdkVersion:'24'/.test(output), output);
     assert(/targetSdkVersion:'34'/.test(output), output);
     assert(/launchable-activity: name='appjet\.shell\.MainActivity'/.test(output), output);
-    assert(/application-label:'یادداشت روزانه'/.test(output), output);
+    assert(/application: label='یادداشت روزانه'/.test(output), output);
     assert(!/Bad XML block/.test(output), output);
   });
 } else {

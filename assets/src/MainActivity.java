@@ -4,11 +4,11 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Vibrator;
 import android.view.KeyEvent;
-import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -16,37 +16,29 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 /**
- * Minimal, dependency-free Android shell used by every generated app.
- * It renders the AI generated web app that is packaged inside
- * assets/www/index.html and exposes a small native bridge to JS.
+ * Minimal, dependency-free Android shell reused by every generated app.
+ * It renders the AI generated web app packaged inside assets/www/index.html
+ * and exposes a small native bridge to JavaScript (window.Android).
  *
- * This class is compiled once (see scripts/build-dex.sh) and the resulting
- * classes.dex is reused for every APK, so the build server needs no Android
- * SDK at runtime.
+ * Compiled once (scripts/build-dex.sh); the resulting classes.dex is reused
+ * for every APK so the build server needs no Android SDK at runtime.
+ *
+ * Note: only named nested classes are used on purpose, which keeps the
+ * d8 dexer output stable.
  */
 public class MainActivity extends Activity {
 
     private WebView web;
+    private Handler ui;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        ui = new Handler(Looper.getMainLooper());
 
         web = new WebView(this);
         web.setBackgroundColor(0xFFFFFFFF);
-        web.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                    } catch (Exception ignored) {
-                    }
-                    return true;
-                }
-                return false;
-            }
-        });
+        web.setWebViewClient(new ShellClient(this));
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -57,8 +49,6 @@ public class MainActivity extends Activity {
         s.setLoadsImagesAutomatically(true);
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
-        s.setUseWideViewPort(false);
-        s.setLoadWithOverviewMode(false);
         try {
             s.setAllowFileAccessFromFileURLs(true);
             s.setAllowUniversalAccessFromFileURLs(true);
@@ -78,26 +68,68 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Opens external http(s) links in the device browser instead of inside the app. */
+    static class ShellClient extends WebViewClient {
+        private final MainActivity host;
+
+        ShellClient(MainActivity host) {
+            this.host = host;
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, String url) {
+            if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                try {
+                    host.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Throwable ignored) {
+                }
+                return true;
+            }
+            return false;
+        }
+    }
+
+    static class ToastTask implements Runnable {
+        private final Activity host;
+        private final String message;
+
+        ToastTask(Activity host, String message) {
+            this.host = host;
+            this.message = message;
+        }
+
+        public void run() {
+            Toast.makeText(host, message, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    static class FinishTask implements Runnable {
+        private final Activity host;
+
+        FinishTask(Activity host) {
+            this.host = host;
+        }
+
+        public void run() {
+            host.finish();
+        }
+    }
+
     /** Native helpers exposed to the generated web app as window.Android.* */
     public class Bridge {
+
         @JavascriptInterface
         public void toast(String message) {
-            final String m = message == null ? "" : message;
-            runOnUiThread(new Runnable() {
-                public void run() {
-                    Toast.makeText(MainActivity.this, m, Toast.LENGTH_SHORT).show();
-                }
-            });
+            ui.post(new ToastTask(MainActivity.this, message == null ? "" : message));
         }
 
         @JavascriptInterface
         public void vibrate(int ms) {
             try {
                 Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
-                if (v == null) {
-                    return;
+                if (v != null) {
+                    v.vibrate(ms <= 0 ? 30 : ms);
                 }
-                v.vibrate(ms <= 0 ? 30 : ms);
             } catch (Throwable ignored) {
             }
         }
@@ -121,11 +153,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void exit() {
-            runOnUiThread(new Runnable() {
-                public void run() {
-                    finish();
-                }
-            });
+            ui.post(new FinishTask(MainActivity.this));
         }
     }
 
